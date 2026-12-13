@@ -1,0 +1,1 @@
+Built a toy AI coworker: chat message in, tool calls out, reads run free, emails and ad spend wait for a human yes. The approval gate is the whole product. I'd use it to scope what an agent may touch before we hire one.

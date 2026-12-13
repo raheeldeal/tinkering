@@ -9,9 +9,14 @@ Change anything here and the next run follows it. Plain words; no code needed.
 
 ## Rules for the agents
 - 60 minutes per build, then stop and write up what exists.
-- Never create accounts, pay, or enter a key. If a tool needs one, build the understanding version and write "Needs your key" in the README.
+- Never create accounts, pay, or invent a key. No mocks. If a tool needs a key and it is not in the environment, do not build; put the tool on WAITING.md and give me the exact steps in the email (sign-up link, where the key is, variable name).
+- Three paths per tool: no key needed, build today; key needed and present in the environment, build for real; key needed and missing, waiting list plus action items.
+- Every README is written for a user: job to be done, three options considered, which was picked and why, and a Try it section I can follow in five minutes.
 - No secrets in the repo, ever. `.env.example` only.
 - Write for a smart non-engineer. No jargon without a one-line explanation.
+
+## Builds so far
+- Dec 13, 2026 dry run: three mocks (Viktor, Glasshand, Bluerails). Kept as a record of what we no longer want.
 
 ## Feedback log (newest first)
 Raheel's replies to "Built today" emails land here as one line each, with the date.

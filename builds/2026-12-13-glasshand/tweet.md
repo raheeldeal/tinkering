@@ -1,0 +1,1 @@
+Built a fake Glasshand: a rented iPhone an agent taps, types on and reads SMS from, plus a human takeover lock. Biggest lesson: the device keeps state, an API call doesn't. I'd use this to test phone-only signup flows.

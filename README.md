@@ -8,9 +8,12 @@ How it runs: the 7am brief suggests three builds. Silence means go; a reply veto
 
 ## Streak
 
-0 days
+1 day (2026-12-13)
 
 ## Builds
 
 | Date | Tool | What was built | Verdict | Concept learned |
 |---|---|---|---|---|
+| 2026-12-13 | [Viktor](builds/2026-12-13-viktor/) | No-key mock of a chat AI coworker with an approval gate on risky actions | watch | Tool call: the model proposes, software decides |
+| 2026-12-13 | [Glasshand](builds/2026-12-13-glasshand/) | No-key mock of a rented iPhone/Mac API with human takeover lock | watch | Sandboxed device session: state that persists between calls |
+| 2026-12-13 | [Bluerails Discovery](builds/2026-12-13-bluerails-discovery/) | Agent-readiness checker plus mock HTTP 402 pay-per-request flow | watch | Machine-readable discovery and HTTP 402 micropayments |

@@ -1,4 +1,4 @@
-# New product builds
+# Tinkering
 
 One small build a day with each of the three new AI tools from Raheel's 7am brief, so the tools get understood by using them, not by reading about them.
 

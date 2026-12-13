@@ -1,0 +1,11 @@
+name: Check build README
+on:
+  pull_request:
+    paths: ["builds/**"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Required files and sections
+        run: python3 scripts/check_build.py

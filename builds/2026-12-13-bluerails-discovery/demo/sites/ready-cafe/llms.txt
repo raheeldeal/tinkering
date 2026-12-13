@@ -1,0 +1,6 @@
+# Harbor Roasters
+> Small-batch coffee roaster. Beans, subscriptions, and a pay-per-call stock API.
+
+## Docs
+- [API docs](/api-docs.md): how to query stock and prices
+- [Pricing](/pricing.md): plain-text price list

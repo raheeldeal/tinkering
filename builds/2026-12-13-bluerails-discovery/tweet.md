@@ -1,0 +1,1 @@
+Built a toy agent-readiness checker and a mock HTTP 402 pay-per-call flow to understand Bluerails Discovery. Agent asks, gets a price, pays 0.1 cent, retries. Real payments unconfirmed. I'd use it to audit our docs for agents.

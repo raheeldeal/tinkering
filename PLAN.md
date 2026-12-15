@@ -15,6 +15,9 @@ Change anything here and the next run follows it. Plain words; no code needed.
 - No secrets in the repo, ever. `.env.example` only.
 - Write for a smart non-engineer. No jargon without a one-line explanation.
 
+## Where builds come from (Dec 15, 2026)
+The YC RFS builds tab in Raheel's Pers sheet. Three rows a day, next then queued. Not Show HN, not Product Hunt. Comprehensive builds: code, real output, run script, tests, demo where sensible, README for a non-engineer.
+
 ## Builds so far
 - Dec 13, 2026 dry run: three mocks (Viktor, Glasshand, Bluerails). Kept as a record of what we no longer want.
 

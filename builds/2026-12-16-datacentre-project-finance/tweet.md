@@ -1,0 +1,1 @@
+Built a data centre finance calculator. Example inputs: a 50 MW site earns 7.2% before debt, 7.9% after (loan costs 6.5%). Utilisation 70% to 90% swings equity return from 3.8% to 13.0%. I'd use it to sanity check AI infra deal claims.

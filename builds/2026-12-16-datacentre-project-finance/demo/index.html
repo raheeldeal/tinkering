@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data centre project finance calculator</title>
+<style>
+  :root { --bg:#fafaf7; --fg:#1d1d1b; --mut:#5d5d58; --card:#fff; --line:#d9d9d2; --acc:#1a5fb4; --bad:#b3261e; --good:#1e7a46; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16171a; --fg:#ececea; --mut:#a3a39d; --card:#1f2024; --line:#35363c; --acc:#78aeed; --bad:#f2827a; --good:#6fd39a; } }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:16px; }
+  h1 { font-size:1.5rem; margin:.2em 0; } h2 { font-size:1.15rem; margin:1.4em 0 .4em; }
+  .note { color:var(--mut); font-size:.9rem; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  .inputs { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px; }
+  label { display:block; font-size:.85rem; color:var(--mut); }
+  input { width:100%; box-sizing:border-box; font:inherit; padding:6px; margin-top:2px; background:var(--bg); color:var(--fg); border:1px solid var(--line); border-radius:4px; }
+  .out { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .big { font-size:1.5rem; font-weight:600; } .lab { font-size:.8rem; color:var(--mut); }
+  .scroll { overflow-x:auto; }
+  table { border-collapse:collapse; font-variant-numeric:tabular-nums; width:100%; }
+  th,td { border:1px solid var(--line); padding:5px 8px; text-align:right; font-size:.9rem; }
+  th { background:var(--card); color:var(--mut); font-weight:500; }
+  td.neg { color:var(--bad); } td.hi { color:var(--good); font-weight:600; } td.cur { outline:2px solid var(--acc); }
+  dl dt { font-weight:600; margin-top:.6em; } dl dd { margin:0; color:var(--mut); }
+</style>
+</head>
+<body>
+<main>
+<h1>Data centre project finance calculator</h1>
+<p class="note">Every starting number is an example, not a sourced figure. Change them to your own. Money is in $ million. Not investment advice. Taxes, build delays, ramp-up, inflation, fees and resale value are left out.</p>
+
+<div class="card"><div class="inputs" id="inputs"></div></div>
+
+<h2>Results</h2>
+<div class="card"><div class="out" id="out"></div><p class="note" id="msg"></p></div>
+
+<h2>Sensitivity: equity IRR, utilisation vs power price</h2>
+<p class="note">Rows: share of capacity leased. Columns: price customers pay per MWh. The blue outline is your current inputs, or the nearest cell.</p>
+<div class="card scroll"><table id="g1"></table></div>
+
+<h2>Sensitivity: equity IRR, capex per MW vs utilisation</h2>
+<div class="card scroll"><table id="g2"></table></div>
+
+<h2>What the words mean</h2>
+<div class="card"><dl>
+<dt>Project finance</dt><dd>Borrowing against one asset's future cash, not against the owner's whole company. If the cash falls short, the lender can only take that asset.</dd>
+<dt>IRR (internal rate of return)</dt><dd>The single yearly return that makes the money you put in equal the money you get back, once you account for when it arrives. Pay 100 now, get 110 in a year: IRR is 10%.</dd>
+<dt>Project IRR vs equity IRR</dt><dd>Project IRR ignores debt. Equity IRR is what the owners earn on their own cheque after the loan is paid. Debt lifts equity IRR only when the project earns more than the loan costs.</dd>
+<dt>CFADS</dt><dd>Cash flow available for debt service: revenue minus running costs, before paying the lender.</dd>
+<dt>DSCR (debt service cover ratio)</dt><dd>CFADS divided by the yearly loan payment. At 1.40 the project earns $1.40 for every $1.00 owed that year. Lenders set a minimum and size the loan to it.</dd>
+<dt>Debt sizing</dt><dd>Take CFADS, divide by the target DSCR to get the affordable yearly payment, then work out the loan that payment would repay over the tenor at the interest rate (an annuity). A cap on the share of cost lenders will fund can also bind.</dd>
+<dt>Tenor</dt><dd>How many years the loan lasts.</dd>
+<dt>PUE (power usage effectiveness)</dt><dd>Grid power bought per unit of power the servers use. 1.3 means 30% extra goes to cooling and losses.</dd>
+</dl></div>
+
+<script>
+// Same maths as demo/model.py. Money in $ million. Year 0 is the build year.
+var HOURS = 8760;
+var FIELDS = [
+ ["mw","IT load (MW), example",50,1],
+ ["capex_per_mw","Capex per MW ($m), example",9,0.1],
+ ["price","Price customers pay ($/MWh of IT load, all-in), example",230,5],
+ ["utilisation","Utilisation (0 to 1), example",0.8,0.05],
+ ["life","Operating life (years), example",20,1],
+ ["energy_cost","Grid power cost ($/MWh), example",55,1],
+ ["pue","PUE, example",1.3,0.05],
+ ["opex_per_mw","Other running cost ($m per MW per year), example",0.25,0.01],
+ ["dscr","Target DSCR, example",1.4,0.05],
+ ["tenor","Loan tenor (years), example",15,1],
+ ["rate","Interest rate (0.065 = 6.5%), example",0.065,0.005],
+ ["max_gearing","Max debt share of capex (0 to 1), example",0.7,0.05]
+];
+function cfads(p){var mwh=p.mw*p.utilisation*HOURS;
+  return mwh*p.price/1e6 - mwh*p.pue*p.energy_cost/1e6 - p.mw*p.opex_per_mw;}
+function npv(r,f){var s=0;for(var t=0;t<f.length;t++)s+=f[t]/Math.pow(1+r,t);return s;}
+function irr(f){var lo=-0.99,hi=10,fl=npv(lo,f),fh=npv(hi,f);
+  if(fl*fh>0)return null;
+  for(var i=0;i<300;i++){var mid=(lo+hi)/2,fm=npv(mid,f);
+    if(Math.abs(fm)<1e-10||hi-lo<1e-10)return mid;
+    if(fl*fm<0)hi=mid;else{lo=mid;fl=fm;}}
+  return (lo+hi)/2;}
+function annuity(r,n){return r===0?n:(1-Math.pow(1+r,-n))/r;}
+function run(p){
+  var life=Math.round(p.life),capex=p.mw*p.capex_per_mw,cf=cfads(p),flows=[-capex];
+  for(var t=1;t<=life;t++)flows.push(cf);
+  var tenor=Math.min(Math.round(p.tenor),life),af=annuity(p.rate,tenor);
+  var byDscr=Math.max(0,cf/p.dscr)*af,cap=capex*p.max_gearing;
+  var debt=Math.max(0,Math.min(byDscr,cap)),pay=debt?debt/af:0;
+  var eq=capex-debt,ef=[-eq];
+  for(var t2=1;t2<=life;t2++)ef.push(cf-(t2<=tenor?pay:0));
+  return {capex:capex,cfads:cf,project_irr:irr(flows),debt:debt,payment:pay,
+    binding:byDscr>cap?"gearing cap":"DSCR",gearing:capex?debt/capex:0,equity:eq,
+    equity_irr:eq>0?irr(ef):null,min_dscr:pay?cf/pay:null};}
+// ---- page code ----
+var P={};
+function pct(x){return x===null?"n/a":(x*100).toFixed(1)+"%";}
+function money(x){return "$"+x.toFixed(1)+"m";}
+function build(){var box=document.getElementById("inputs");
+  FIELDS.forEach(function(f){var l=document.createElement("label");l.textContent=f[1];
+    var i=document.createElement("input");i.type="number";i.step=f[3];i.value=f[2];i.id=f[0];P[f[0]]=f[2];
+    i.addEventListener("input",update);l.appendChild(i);box.appendChild(l);});}
+function read(){FIELDS.forEach(function(f){var v=parseFloat(document.getElementById(f[0]).value);P[f[0]]=isNaN(v)?f[2]:v;});}
+function cell(v,cur){var td=document.createElement("td");td.textContent=pct(v);
+  if(v!==null&&v<0)td.className="neg";else if(v!==null&&v>=0.12)td.className="hi";
+  if(cur)td.className+=" cur";return td;}
+function grid(id,xk,xs,yk,ys,xf,yf){var t=document.getElementById(id);t.innerHTML="";
+  var h=document.createElement("tr");h.appendChild(document.createElement("th"));
+  xs.forEach(function(x){var th=document.createElement("th");th.textContent=xf(x);h.appendChild(th);});t.appendChild(h);
+  var cx=nearest(xs,P[xk]),cy=nearest(ys,P[yk]);
+  ys.forEach(function(y,yi){var tr=document.createElement("tr"),th=document.createElement("th");th.textContent=yf(y);tr.appendChild(th);
+    xs.forEach(function(x,xi){var q=Object.assign({},P);q[xk]=x;q[yk]=y;tr.appendChild(cell(run(q).equity_irr,xi===cx&&yi===cy));});
+    t.appendChild(tr);});}
+function nearest(a,v){var b=0;a.forEach(function(x,i){if(Math.abs(x-v)<Math.abs(a[b]-v))b=i;});return b;}
+function update(){read();var r=run(P),o=document.getElementById("out");
+  var items=[["Project IRR (no debt)",pct(r.project_irr)],["Equity IRR",pct(r.equity_irr)],
+    ["Debt capacity",money(r.debt)],["Debt share of cost",(r.gearing*100).toFixed(0)+"% (set by "+r.binding+")"],
+    ["Yearly debt payment",money(r.payment)],["Equity cheque",money(r.equity)],
+    ["Build cost",money(r.capex)],["Yearly cash (CFADS)",money(r.cfads)]];
+  o.innerHTML="";items.forEach(function(it){var d=document.createElement("div");
+    d.innerHTML='<div class="lab"></div><div class="big"></div>';
+    d.children[0].textContent=it[0];d.children[1].textContent=it[1];o.appendChild(d);});
+  document.getElementById("msg").textContent=r.cfads<=0?"Running costs exceed revenue: no cash for lenders, so no debt and no IRR.":
+    (r.project_irr!==null&&r.equity_irr!==null&&r.equity_irr<r.project_irr?"Debt is lowering the equity return here: the loan costs more than the project earns.":"");
+  var us=[0.5,0.6,0.7,0.8,0.9,1.0],ps=[170,190,210,230,250,270],cs=[7,8,9,10,11,12];
+  grid("g1","price",ps,"utilisation",us,function(x){return "$"+x;},function(y){return (y*100)+"%";});
+  grid("g2","utilisation",us,"capex_per_mw",cs,function(x){return (x*100)+"%";},function(y){return "$"+y+"m";});}
+build();update();
+</script>
+</main>
+</body>
+</html>

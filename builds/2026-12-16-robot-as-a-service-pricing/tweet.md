@@ -1,0 +1,1 @@
+Built a calculator comparing a $50k robot as a loan, a lease and a $/hour contract. On my example numbers, per-hour wins below about 1,600 hours a year, mostly because the provider eats breakdowns. I'd run it before any RaaS quote.

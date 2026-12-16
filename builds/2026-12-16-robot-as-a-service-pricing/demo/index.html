@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robot pricing compared</title>
+<style>
+:root{--bg:#fafaf7;--fg:#1d1d1b;--mut:#625f57;--card:#fff;--line:#d9d6cc;--loan:#1f6f8b;--lease:#b5651d;--svc:#5a7d2a;--bad:#a8321f}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171715;--fg:#ecebe5;--mut:#a5a298;--card:#222220;--line:#3a3935;--loan:#6bb8d6;--lease:#e0a063;--svc:#a3cc6b;--bad:#ef8a78}}
+:root[data-theme="dark"]{--bg:#171715;--fg:#ecebe5;--mut:#a5a298;--card:#222220;--line:#3a3935;--loan:#6bb8d6;--lease:#e0a063;--svc:#a3cc6b;--bad:#ef8a78}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;padding:24px 16px 48px}
+main{max-width:980px;margin:0 auto}
+h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.1rem;margin:28px 0 8px}
+p{margin:6px 0}.mut{color:var(--mut);font-size:.9rem}
+.warn{border:1px solid var(--line);background:var(--card);padding:8px 12px;border-radius:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+label{display:block;font-size:.85rem;color:var(--mut)}
+input[type=number]{width:100%;padding:6px;font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:4px}
+fieldset{border:1px solid var(--line);border-radius:6px;margin:12px 0;padding:8px 12px 12px}
+legend{font-weight:600;padding:0 6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:.92rem}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:right;vertical-align:top}
+th:first-child,td:first-child{text-align:left}
+.best{font-weight:700}.neg{color:var(--bad)}
+.loan{color:var(--loan)}.lease{color:var(--lease)}.svc{color:var(--svc)}
+svg{width:100%;height:auto;background:var(--card);border:1px solid var(--line);border-radius:6px}
+svg text{fill:var(--fg);font-size:12px}
+button{font:inherit;padding:6px 12px;border-radius:4px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>Robot pricing: loan, lease or pay per hour</h1>
+<p class="warn">Every number in the boxes is an example, not a sourced figure. Replace them with quotes you have. Money is nominal (no discounting).</p>
+
+<fieldset><legend>The robot and the work (example, not a sourced figure)</legend>
+<div class="grid" id="in-common"></div></fieldset>
+<fieldset><legend>Forklift-style loan (example, not a sourced figure)</legend>
+<div class="grid" id="in-loan"></div></fieldset>
+<fieldset><legend>Operating lease (example, not a sourced figure)</legend>
+<div class="grid" id="in-lease"></div></fieldset>
+<fieldset><legend>Per-hour service contract (example, not a sourced figure)</legend>
+<div class="grid" id="in-svc"></div></fieldset>
+<p><button id="reset" type="button">Reset to examples</button></p>
+
+<h2>Total cost to you over the horizon, by scenario</h2>
+<p class="mut">Bold is the cheapest. "Per hour" divides by hours the robot actually worked, so low-use scenarios stay fair.</p>
+<div class="scroll"><table id="t-scen"></table></div>
+
+<h2>Cost per year as scheduled hours change</h2>
+<p class="mut">Downtime hours stay as set above. Where lines cross is the break-even.</p>
+<svg id="chart" viewBox="0 0 700 320" role="img" aria-label="Annual cost against scheduled hours for loan, lease and service"></svg>
+<p id="be"></p>
+
+<h2>Who carries which risk</h2>
+<p class="mut">Right-hand columns show how much the provider's profit moves if that risk goes wrong (the scenario in brackets). Negative means the provider loses that much over the horizon.</p>
+<div class="scroll"><table id="t-risk"></table></div>
+<p class="mut" id="pbase"></p>
+</main>
+<script>
+// MODEL-START (same maths as demo/model.py; tests/test_parity.py checks they agree)
+const DEFAULTS={price:50000,years:5,hours:2000,downtime:100,idle_cost:35,resale_pct:30,maint_fixed:1500,maint_per_hour:1,
+down_pct:20,loan_rate:8,loan_floating:0,lease_residual_pct:30,lease_rate:8,lease_cap:2500,lease_overage:4,
+svc_rate:8.5,svc_uptime:95,shock:0,rate_shock:2};
+const SCENARIOS=[["Base",{}],["Low use (800 h/yr)",{hours:800}],["High use (3500 h/yr)",{hours:3500}],
+["Heavy breakdowns (400 h/yr down)",{downtime:400}],["Weak resale (15%)",{resale_pct:15}],
+["Obsolescence (resale 5%)",{resale_pct:5}],["Rates up 2 points",{shock:"rate_shock"}]];
+function loanPayment(P,ratePct,n){const r=ratePct/100/12;return r===0?P/n:P*r/(1-Math.pow(1+r,-n));}
+function leasePayment(price,res,n,ratePct){return (price-res)/n+(price+res)*(ratePct/100/24);}
+function mk(base,over){const p=Object.assign({},base,over);if(p.shock==="rate_shock")p.shock=p.rate_shock;return p;}
+function hrs(p){const s=Math.max(p.hours,0),d=Math.min(p.downtime,s);return [s,d,s-d];}
+function customerCosts(base,over){
+ const p=mk(base,over),y=p.years,n=y*12,[s,d,prod]=hrs(p);
+ const maint=y*(p.maint_fixed+p.maint_per_hour*prod),idle=y*d*p.idle_cost,resale=p.price*p.resale_pct/100;
+ const down=p.price*p.down_pct/100,rate=p.loan_rate+(p.loan_floating?p.shock:0);
+ const pay=loanPayment(p.price-down,rate,n),loan=down+pay*n+maint+idle-resale;
+ const res=p.price*p.lease_residual_pct/100,lpay=leasePayment(p.price,res,n,p.lease_rate);
+ const over_=y*Math.max(prod-p.lease_cap,0)*p.lease_overage,lease=lpay*n+over_+maint+idle;
+ const allowed=(1-p.svc_uptime/100)*s,borne=Math.min(d,allowed),service=y*(p.svc_rate*prod+borne*p.idle_cost);
+ const pt=y*prod,o={loan,lease,service,loan_payment:pay,lease_payment:lpay};
+ for(const k of ["loan","lease","service"])o[k+"_per_hour"]=pt?o[k]/pt:Infinity;
+ return o;}
+function providerPnl(base,over){
+ const p=mk(base,over),y=p.years,n=y*12,[s,d,prod]=hrs(p),price=p.price;
+ const expected=price*p.lease_residual_pct/100,resale=price*p.resale_pct/100;
+ const interest=(price+expected)/2*(p.lease_rate+p.shock)/100*y,own=price-resale+interest;
+ const lpay=leasePayment(price,expected,n,p.lease_rate);
+ const lease=lpay*n+y*Math.max(prod-p.lease_cap,0)*p.lease_overage-own;
+ const maint=y*(p.maint_fixed+p.maint_per_hour*prod),allowed=(1-p.svc_uptime/100)*s;
+ const credits=y*Math.max(d-allowed,0)*p.idle_cost;
+ return {lease,service:y*p.svc_rate*prod-own-maint-credits};}
+function breakeven(base,a,b,maxH){
+ maxH=maxH||8000;const f=h=>{const c=customerCosts(base,{hours:h});return c[a]-c[b];};
+ const out=[];let h=0,prev=f(0);
+ while(h<maxH){const nxt=f(h+5);
+  if(prev===0)out.push(h);
+  else if(prev*nxt<0){let lo=h,hi=h+5;for(let i=0;i<60;i++){const mid=(lo+hi)/2;if(f(lo)*f(mid)<=0)hi=mid;else lo=mid;}out.push((lo+hi)/2);}
+  h+=5;prev=nxt;}
+ return out;}
+// MODEL-END
+
+const RISKS=[
+["Utilisation (hours drop)","Low use (800 h/yr)","Customer","Customer (overage fee if use is high)","Provider"],
+["Breakdown (downtime)","Heavy breakdowns (400 h/yr down)","Customer","Customer","Provider, beyond the uptime guarantee"],
+["Resale value","Weak resale (15%)","Customer","Lessor","Provider"],
+["Obsolescence","Obsolescence (resale 5%)","Customer","Lessor","Provider"],
+["Interest rate","Rates up 2 points","Customer only if the loan is variable","Lessor (its funding)","Provider (its funding)"]];
+const FIELDS={"in-common":[["price","Robot price ($)"],["years","Horizon (years)"],["hours","Scheduled hours per year"],["downtime","Breakdown hours per year"],["idle_cost","Cost of one lost hour ($)"],["resale_pct","Resale at end (% of price)"],["maint_fixed","Upkeep, fixed ($/yr)"],["maint_per_hour","Upkeep per working hour ($)"]],
+"in-loan":[["down_pct","Down payment (% of price)"],["loan_rate","Loan rate (% a year)"],["loan_floating","Variable rate? (1 yes, 0 no)"]],
+"in-lease":[["lease_residual_pct","Lessor's residual guess (% of price)"],["lease_rate","Lessor funding rate (% a year)"],["lease_cap","Hours per year before overage"],["lease_overage","Overage fee ($/hour)"]],
+"in-svc":[["svc_rate","Service price ($ per working hour)"],["svc_uptime","Guaranteed uptime (%)"]]};
+const $=id=>document.getElementById(id);
+const vals=Object.assign({},DEFAULTS);
+function build(){for(const [id,list] of Object.entries(FIELDS)){const el=$(id);el.innerHTML="";
+ for(const [k,lab] of list){const w=document.createElement("label");w.textContent=lab;const i=document.createElement("input");
+  i.type="number";i.step="any";i.value=vals[k];i.id="f-"+k;i.addEventListener("input",()=>{const v=parseFloat(i.value);if(!isNaN(v)){vals[k]=v;render();}});
+  w.appendChild(i);el.appendChild(w);}}}
+const money=x=>(x<0?"-":"")+"$"+Math.round(Math.abs(x)).toLocaleString("en-US");
+const sgn=x=>(x<0?"-":"+")+"$"+Math.round(Math.abs(x)).toLocaleString("en-US");
+const cls=x=>x<-0.5?"neg":"";
+function render(){
+ const OPT=["loan","lease","service"],names={loan:"Loan",lease:"Lease",service:"Service"};
+ let h="<tr><th>Scenario</th>"+OPT.map(k=>`<th class="${k==="service"?"svc":k}">${names[k]} total</th>`).join("")+OPT.map(k=>`<th>${names[k]} per hour</th>`).join("")+"</tr>";
+ for(const [name,over] of SCENARIOS){const c=customerCosts(vals,over);const best=OPT.reduce((a,b)=>c[b]<c[a]?b:a);
+  h+=`<tr><td>${name}</td>`+OPT.map(k=>`<td class="${k===best?"best":""}">${money(c[k])}</td>`).join("")+OPT.map(k=>`<td>${isFinite(c[k+"_per_hour"])?"$"+c[k+"_per_hour"].toFixed(2):"n/a"}</td>`).join("")+"</tr>";}
+ $("t-scen").innerHTML=h;
+ const base=providerPnl(vals,{});
+ let r="<tr><th>Risk</th><th>Loan: who</th><th>Lease: who</th><th>Service: who</th><th>Lessor profit change</th><th>Service provider profit change</th></tr>";
+ for(const [risk,scen,a,b,c] of RISKS){const o=SCENARIOS.find(s=>s[0]===scen)[1],pp=providerPnl(vals,o);
+  const dl=pp.lease-base.lease,ds=pp.service-base.service;
+  r+=`<tr><td>${risk}<br><span class="mut">(${scen})</span></td><td>${a}</td><td>${b}</td><td>${c}</td><td class="${cls(dl)}">${sgn(dl)}</td><td class="${cls(ds)}">${sgn(ds)}</td></tr>`;}
+ $("t-risk").innerHTML=r;
+ $("pbase").textContent=`Base-case provider profit over the horizon: lessor ${money(base.lease)}, service provider ${money(base.service)}. The service provider's profit is the price it charges for carrying all the risks above.`;
+ const pairs=[["service","loan"],["service","lease"],["lease","loan"]];
+ $("be").innerHTML="<b>Break-even scheduled hours per year:</b> "+pairs.map(([a,b])=>{const p=breakeven(vals,a,b);return `${names[a]} vs ${names[b]}: ${p.length?p.map(x=>Math.round(x).toLocaleString("en-US")+" h").join(", "):"no crossing up to 8,000 h"}`;}).join(". ")+". Above a crossing the owner-style option wins; below it the per-hour option wins.";
+ chart();}
+function chart(){
+ const W=700,H=320,L=60,R=14,T=14,B=40,maxH=Math.max(4000,vals.hours*1.6),N=60,pts={loan:[],lease:[],service:[]};let maxY=0;
+ for(let i=0;i<=N;i++){const x=maxH*i/N,c=customerCosts(vals,{hours:x});for(const k in pts){const v=c[k]/vals.years;pts[k].push([x,v]);maxY=Math.max(maxY,v);}}
+ const sx=x=>L+(W-L-R)*x/maxH,sy=y=>H-B-(H-B-T)*y/maxY,col={loan:"var(--loan)",lease:"var(--lease)",service:"var(--svc)"};
+ let s="";
+ for(let i=0;i<=4;i++){const y=maxY*i/4;s+=`<line x1="${L}" x2="${W-R}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--line)"/><text x="${L-6}" y="${sy(y)+4}" text-anchor="end">$${Math.round(y/1000)}k</text>`;}
+ for(let i=0;i<=4;i++){const x=maxH*i/4;s+=`<text x="${sx(x)}" y="${H-B+16}" text-anchor="middle">${Math.round(x).toLocaleString("en-US")}</text>`;}
+ s+=`<text x="${(W+L)/2}" y="${H-6}" text-anchor="middle">Scheduled hours per year</text>`;
+ for(const k in pts)s+=`<polyline fill="none" stroke="${col[k]}" stroke-width="2.5" points="${pts[k].map(p=>sx(p[0]).toFixed(1)+","+sy(p[1]).toFixed(1)).join(" ")}"/>`;
+ const lx=L+10;[["loan","Loan"],["lease","Lease"],["service","Service"]].forEach(([k,n],i)=>{s+=`<rect x="${lx+i*90}" y="${T+2}" width="12" height="12" fill="${col[k]}"/><text x="${lx+i*90+16}" y="${T+12}">${n}</text>`;});
+ const cx=sx(vals.hours);s+=`<line x1="${cx}" x2="${cx}" y1="${T}" y2="${H-B}" stroke="var(--mut)" stroke-dasharray="4 3"/>`;
+ $("chart").innerHTML=s;}
+$("reset").addEventListener("click",()=>{Object.assign(vals,DEFAULTS);build();render();});
+build();render();
+</script>
+</body>
+</html>

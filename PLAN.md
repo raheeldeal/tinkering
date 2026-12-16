@@ -21,5 +21,7 @@ The YC RFS builds tab in Raheel's Pers sheet. Three rows a day, next then queued
 ## Builds so far
 - Dec 13, 2026 dry run: three mocks (Viktor, Glasshand, Bluerails). Kept as a record of what we no longer want.
 
+- Dec 16, 2026: Data centre project finance calculator and Robot-as-a-service pricing (rows 17, 18). Other rows blocked on model key and network hosts.
+
 ## Feedback log (newest first)
 Raheel's replies to "Built today" emails land here as one line each, with the date.

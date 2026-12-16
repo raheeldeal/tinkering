@@ -8,7 +8,7 @@ How it runs: the 7am brief suggests three builds. Silence means go; a reply veto
 
 ## Streak
 
-1 day (2026-12-13)
+1 day (2026-12-16)
 
 ## Builds
 
@@ -17,3 +17,5 @@ How it runs: the 7am brief suggests three builds. Silence means go; a reply veto
 | 2026-12-13 | [Viktor](builds/2026-12-13-viktor/) | No-key mock of a chat AI coworker with an approval gate on risky actions | watch | Tool call: the model proposes, software decides |
 | 2026-12-13 | [Glasshand](builds/2026-12-13-glasshand/) | No-key mock of a rented iPhone/Mac API with human takeover lock | watch | Sandboxed device session: state that persists between calls |
 | 2026-12-13 | [Bluerails Discovery](builds/2026-12-13-bluerails-discovery/) | Agent-readiness checker plus mock HTTP 402 pay-per-request flow | watch | Machine-readable discovery and HTTP 402 micropayments |
+| 2026-12-16 | [Data centre project finance calculator](builds/2026-12-16-datacentre-project-finance/) | Web page: IRR, debt capacity and sensitivity tables for a data centre | keep (teaching) | Project finance: sizing debt from cash cover |
+| 2026-12-16 | [Robot-as-a-service pricing](builds/2026-12-16-robot-as-a-service-pricing/) | Loan vs lease vs per-hour service for a $50k robot, with who carries which risk | keep | Lease vs loan vs service economics |
